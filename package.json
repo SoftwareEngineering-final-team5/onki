@@ -1,0 +1,21 @@
+{
+  "name": "onki-local-mvp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "build:presentation": "node scripts/build-presentation.mjs",
+    "test:web": "node tests/web.cjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

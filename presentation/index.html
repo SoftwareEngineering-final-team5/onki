@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f4">
+  <title>온기 · 시나리오와 기능</title>
+  <link rel="stylesheet" href="deck.css">
+  <script src="deck.js" defer></script>
+</head>
+<body>
+  <svg class="svg-library" aria-hidden="true" focusable="false">
+    <symbol id="onki-mark" viewBox="0 0 28 28">
+      <path d="M3.7 12.7 14 4.5l10.3 8.2"/>
+      <circle cx="10.2" cy="14.7" r="1.85"/>
+      <circle cx="17.7" cy="13.5" r="2.15"/>
+      <path d="M6.2 23.5v-1.2a4 4 0 0 1 8 0v1.2m-.8-3.4a4.8 4.8 0 0 1 9.1 2.2v1.2"/>
+    </symbol>
+  </svg>
+
+  <div id="presentation" class="presentation">
+    <header class="toolbar">
+      <div class="identity">
+        <svg class="mark" aria-hidden="true"><use href="#onki-mark"></use></svg>
+        <strong>온기</strong><span class="team">Team 05</span>
+      </div>
+      <div class="controls" id="slide-tools">
+        <button class="control" id="contents" type="button">목차</button>
+        <button class="control" id="fullscreen" type="button" aria-pressed="false">전체 화면</button>
+      </div>
+      <div class="controls" id="demo-tools" hidden>
+        <a class="control" id="demo-tab" href="mvp/index.html" target="_blank" rel="noopener">새 탭에서 열기</a>
+        <button class="control primary" id="return" type="button">슬라이드 복귀</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <div class="slide-view" id="slides">
+        <article class="slide" id="slide" aria-labelledby="slide-title"></article>
+      </div>
+      <section class="demo-view" aria-label="온기 MVP 시연" id="demo" hidden>
+        <p id="demo-feedback" class="demo-feedback" role="status" hidden></p>
+        <iframe id="mvp" title="온기 MVP" allow="microphone"></iframe>
+      </section>
+    </main>
+
+    <footer class="toolbar footer">
+      <div class="controls" id="movement">
+        <button class="control" id="previous" type="button">이전</button>
+        <button class="control" id="next" type="button">다음</button>
+      </div>
+      <p class="footer-chapter" id="chapter-label"></p>
+      <div class="progress">
+        <progress id="progress" value="1" max="9" aria-label="슬라이드 진행"></progress>
+        <span id="page-count"></span>
+      </div>
+    </footer>
+    <p id="status" class="visually-hidden" role="status"></p>
+  </div>
+</body>
+</html>

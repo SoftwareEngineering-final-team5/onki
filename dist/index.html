@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>온기 · 가족 돌봄</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<div class="app">
+  <a class="skip-link" href="#viewRoot">본문으로 바로 가기</a>
+  <aside class="sidebar" id="sidebar" aria-label="온기 메뉴">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M3.7 12.7 14 4.5l10.3 8.2"/>
+        <circle cx="10.2" cy="14.7" r="1.85"/>
+        <circle cx="17.7" cy="13.5" r="2.15"/>
+        <path d="M6.2 23.5v-1.2a4 4 0 0 1 8 0v1.2m-.8-3.4a4.8 4.8 0 0 1 9.1 2.2v1.2"/>
+      </svg>
+      <span>온기</span>
+    </div>
+    <div class="nav-label">내 생활</div>
+    <nav class="nav" aria-label="내 생활">
+      <button data-view="home" aria-current="page">오늘</button>
+      <button data-view="health">건강 기록</button>
+      <button data-view="schedule">일정 · 예약</button>
+      <button data-view="assistant">온기와 대화</button>
+    </nav>
+    <div class="nav-label" id="familyNavLabel">우리 가족</div>
+    <nav class="nav" aria-labelledby="familyNavLabel">
+      <button data-view="family">가족 공유</button>
+      <button data-view="memory">가족 기억</button>
+      <button data-view="remembrance">추억관</button>
+    </nav>
+    <div id="residentNav" hidden>
+      <div class="nav-label" id="residentNavLabel">아파트 생활</div>
+      <nav class="nav" aria-labelledby="residentNavLabel">
+        <button data-view="smart-home">우리 집</button>
+        <button data-view="community">단지 생활</button>
+        <button data-view="subscription">구독 관리</button>
+        <button data-view="settings">설정 · 동의</button>
+      </nav>
+    </div>
+  </aside>
+  <div>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="crumb" id="crumb" aria-label="현재 위치">내 생활 / 오늘</div>
+        <button class="role-button" data-action="switch-role" id="roleButton" aria-haspopup="dialog" aria-label="역할 전환">
+          <span id="roleLabel">입주민 화면</span><span class="chevron" aria-hidden="true"></span>
+        </button>
+      </div>
+    </header>
+    <main class="content" id="viewRoot" tabindex="-1"></main>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="modalRoot"></div>
+<script>
+const STORE_KEY='ongi-family-care-v1';
+const VIEWS = {
+  home: '오늘', assistant: '온기와 대화', memory: '가족 기억', health: '건강 기록',
+  schedule: '일정 · 예약', 'smart-home': '우리 집', family: '가족 공유',
+  community: '단지 생활', subscription: '구독 관리', remembrance: '추억관', settings: '설정 · 동의'
+};
+const FAMILY_VIEWS = new Set(['home', 'assistant', 'memory', 'health', 'schedule', 'family', 'remembrance']);
+const requestedDemoView = new URLSearchParams(location.search).get('demo');
+const initialDemoView = ['family', 'health', 'assistant'].includes(requestedDemoView) ? requestedDemoView : '';
+const demoView = () => document.documentElement.dataset.demoView || initialDemoView;
+const demoRun = () => document.documentElement.dataset.demoRun || 'direct';
+const memoryDemoQuestion = '복숭아나무 아래서 보낸 여름 기억을 찾아줘';
+let submittedMemoryDemoRun;
+const seoulDate = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit'});
+function dateAfter(days = 0) {
+  return seoulDate.format(new Date(Date.now() + days * 86400000));
+}
+const today = () => dateAfter();
+function dateLabel(value = today()) {
+  return new Intl.DateTimeFormat('ko-KR', {timeZone:'Asia/Seoul', month:'long', day:'numeric', weekday:'long'})
+    .format(new Date(value + 'T00:00:00+09:00'));
+}
+const seed={memories:[
+  {id:'m1',title:'복숭아나무 아래서 보낸 여름',date:'2024-08-12',place:'충북 영동',category:'가족 이야기',share:'가족과 공유',text:'어릴 적 외할머니 댁 마당에 복숭아나무가 있었다. 여름이면 가족이 모여 복숭아를 따고 할머니가 화채를 만들어 주셨다.',file:''},
+  {id:'m2',title:'딸의 첫 등교 날',date:'2011-03-02',place:'서울',category:'사진과 이야기',share:'가족과 공유',text:'노란 가방을 메고 학교에 처음 간 날. 긴장했지만 교문 앞에서 손을 흔들었다.',file:''},
+  {id:'m3',title:'내가 좋아하는 된장국',date:'2025-01-18',place:'집',category:'생활 취향',share:'나만 보기',text:'두부와 애호박을 넣은 된장국을 좋아한다. 짜지 않게 끓이는 편이다.',file:''},
+  {id:'m4',title:'가족이 함께한 설날',date:'2025-01-29',place:'우리 집',category:'가족 이야기',share:'가족과 공유',text:'딸과 손주들이 와서 만두를 빚었다. 올해도 다 같이 사진을 찍었다.',file:''}
+,{id:'m5',title:'손녀와 본 벚꽃',date:'2026-04-05',place:'여의도',category:'가족 이야기',share:'가족과 공유',text:'손녀와 여의도에서 벚꽃을 봤다. 산책하고 나서 함께 딸기 아이스크림을 먹었다.',file:''}],health:[{id:'h1',kind:'혈압',value:'128 / 78',unit:'mmHg',date:'2026-11-23',time:'오전 8:12',source:'직접 입력'},{id:'h2',kind:'체중',value:'61.4',unit:'kg',date:'2026-11-22',time:'오전 8:20',source:'직접 입력'},{id:'h3',kind:'혈압',value:'131 / 80',unit:'mmHg',date:'2026-11-20',time:'오전 8:05',source:'직접 입력'}],meds:[{id:'med1',name:'혈압약',time:'오전 9:00',done:true},{id:'med2',name:'비타민 D',time:'오후 1:00',done:false}],family:[{id:'f1',name:'가족 보호자',role:'딸',email:'seoyeon@example.com',accepted:true,memories:true,health:false,created:'2026-10-03'}],helperRequests:[],events:[{id:'e1',title:'가족 방문',date:dateAfter(1),time:'오후 3:00',type:'가족 일정',status:'확인 대기',source:'가족 캘린더'},{id:'e2',title:'혈압 기록',date:today(),time:'오전 8:00',type:'건강 알림',status:'예정',source:'온기'}],requests:[],devices:[{id:'light',name:'거실 조명',room:'거실',icon:'💡',on:true},{id:'air',name:'공기청정기',room:'안방',icon:'◉',on:true},{id:'heat',name:'난방',room:'거실',icon:'♨',on:false}],plan:'없음',subscriptionStatus:'미가입',consents:{healthShare:false,voiceIdentity:false,memorialVoice:false,proactive:true},careConsent:{memberId:'',minutes:30},careCheck:null,familyChat:[],chat:[{role:'assistant',text:'가족 이야기나 오늘 일정이 궁금하세요?'}],communityRequests:[]};
+function loadState(){try{return {...structuredClone(seed),...JSON.parse(localStorage.getItem(STORE_KEY)||'{}')}}catch{return structuredClone(seed)}}
+let state = loadState(), currentView = initialDemoView || 'home', role = 'resident', activeFamilyId = 'f1', toastTimer, modalOpener;
+const runtime = window.onkiRuntime;
+function persist() {
+  if (runtime) {
+    runtime.save(state).catch(error => notify(error.message));
+    return true;
+  }
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    return true;
+  } catch {
+    notify('브라우저에 저장하지 못했습니다. 저장 공간과 설정을 확인해 주세요.');
+    return false;
+  }
+}
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const isFamily = () => role === 'family';
+const connectedFamily = () => state.family.filter(member => member.accepted);
+const familyViewer = () => connectedFamily().find(member => member.id === activeFamilyId);
+const visibleMemories = () => isFamily()
+  ? (familyViewer()?.memories ? state.memories.filter(memory => memory.share === '가족과 공유') : [])
+  : state.memories;
+const upcoming = () => state.events
+  .filter(event => event.date >= today() && (!isFamily() || (familyViewer() && event.type === '가족 일정')))
+  .sort((a, b) => a.date.localeCompare(b.date));
+const careMedication = check => state.meds.find(med => med.id === check?.medId);
+function sharedCareStatus() {
+  const check = state.careCheck;
+  const viewer = familyViewer();
+  if (check?.stage !== 'notified' || !viewer || viewer.id !== check.memberId ||
+      check.memberId !== state.careConsent.memberId || !state.consents.proactive) return null;
+  return careMedication(check)?.done ? 'confirmed' : 'pending';
+}
+function notify(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2900)}
+function pageHead(title, description = '', actions = '') {
+  return `<div class="page-head"><div><h1>${title}</h1>
+    ${description ? `<p class="meta">${description}</p>` : ''}
+  </div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</div>`;
+}
+function sectionHead(title, actions = '') {
+  return `<div class="section-head"><h2>${title}</h2>${actions}</div>`;
+}
+function navTo(view, section) {
+  closeModal(false);
+  currentView = isFamily() && !FAMILY_VIEWS.has(view) ? 'home' : view;
+  render();
+  if (section && document.getElementById(section)) {
+    document.getElementById(section).scrollIntoView();
+  } else {
+    window.scrollTo(0, 0);
+  }
+  const heading = document.getElementById(section)?.querySelector('h2, h3') ?? document.querySelector('#viewRoot h1');
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+  }
+}
+function render() {
+  const views = {
+    home: renderHome, assistant: renderAssistant, memory: renderMemory, health: renderHealth,
+    schedule: renderSchedule, 'smart-home': renderHomeControl, family: renderFamily,
+    community: renderCommunity, subscription: renderSubscription, remembrance: renderRemembrance, settings: renderSettings
+  };
+  document.getElementById('viewRoot').innerHTML = (views[currentView] || renderHome)();
+  const section = {
+    family:'우리 가족', memory:'우리 가족', remembrance:'우리 가족',
+    'smart-home':'아파트 생활', community:'아파트 생활', subscription:'아파트 생활', settings:'아파트 생활'
+  }[currentView] || '내 생활';
+  document.getElementById('crumb').textContent = section + ' / ' + VIEWS[currentView];
+  document.getElementById('roleLabel').textContent = isFamily() ? '보호자 화면' : '입주민 화면';
+  document.getElementById('residentNav').hidden = isFamily();
+  for (const button of document.querySelectorAll('.sidebar [data-view]')) {
+    const selected = button.dataset.view === currentView;
+    button.hidden = isFamily() && !FAMILY_VIEWS.has(button.dataset.view);
+    if (selected) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+}
+function eventRow(event, showDate = false) {
+  const pending = event.status === '확인 대기';
+  const status = pending ? 'pending' : event.status === '확인 완료' ? 'done' : '';
+  return `<li class="record-row ${showDate ? '' : 'event-row'}">
+    ${showDate ? '' : `<span class="meta numeric">${esc(event.time)}</span>`}
+    <div><strong>${esc(event.title)}</strong>
+      <p class="meta cell-meta numeric">${showDate ? dateLabel(event.date) + ' · ' + esc(event.time) + ' · ' : ''}${esc(event.type)}</p>
+      ${event.calendarResult ? `<p class="meta">${esc(event.calendarResult)}</p>` : ''}
+    </div>
+    <span class="status ${status}">${esc(event.status)}</span>
+    <span class="cell-actions">${!isFamily() && pending
+      ? `<button class="btn small" data-action="approve-visit" data-id="${esc(event.id)}">방문 일정 확인</button>` : ''}</span>
+  </li>`;
+}
+function renderHome() {
+  const events = upcoming();
+  const family = isFamily();
+  const visit = family ? null : events.find(event => event.type === '가족 일정' && event.status === '확인 대기');
+  const remaining = state.meds.filter(med => !med.done).length;
+  const careStatus = family ? sharedCareStatus() : null;
+  const alertPending = careStatus === 'pending';
+  const careLabel = alertPending ? '확인 요청 1건'
+    : careStatus === 'confirmed' ? '복약 확인 완료' : '새 안부 알림 없음';
+  const nextEvents = events.filter(event => event !== visit).slice(0, 3);
+  const heading = family ? '가족 소식' : '오늘 할 일';
+
+  return `<div class="home-content">${pageHead('오늘', dateLabel())}
+  <section class="page-section checklist">
+    ${sectionHead(heading)}
+    <ul class="record-list">
+      ${family
+        ? `<li class="record-row"><div class="attention-title">${alertPending ? '<span class="attention-mark" aria-hidden="true"></span>' : ''}<strong>안부 알림</strong></div>
+          <span class="status ${alertPending ? 'pending' : careStatus === 'confirmed' ? 'done' : ''}">${careLabel}</span>
+          <button class="btn small cell-actions" data-view="family" data-target="family-alerts">알림 보기</button></li>`
+        : `<li class="record-row">
+          <div class="attention-title">${remaining ? '<span class="attention-mark" aria-hidden="true"></span>' : ''}<strong>오늘의 복약</strong></div>
+          <span class="status ${remaining ? 'pending' : 'done'}">${remaining ? '미확인 ' + remaining + '건' : '확인 완료'}</span>
+          <button class="btn ${remaining ? 'primary' : ''} cell-actions" data-view="health" data-target="medications">복약 확인</button>
+        </li>
+        ${visit ? `<li class="record-row">
+          <div><div class="attention-title"><span class="attention-mark" aria-hidden="true"></span><strong>${esc(visit.title)}</strong></div>
+            <p class="meta cell-meta attention-meta">${dateLabel(visit.date)} · ${esc(visit.time)}</p></div>
+          <span class="status pending">확인 대기</span>
+          <button class="btn small cell-actions" data-action="approve-visit" data-id="${esc(visit.id)}">방문 일정 확인</button>
+        </li>` : ''}`}
+    </ul>
+  </section>
+  <section class="page-section">
+    ${sectionHead('다가오는 일정', '<button class="text-link" data-view="schedule">전체 일정</button>')}
+    ${nextEvents.length ? `<ul class="record-list">${nextEvents.map(event => eventRow(event, true)).join('')}</ul>`
+      : '<p class="empty empty-list">다가오는 일정이 없습니다.</p>'}
+  </section>
+  <section class="page-section ask-area">
+    ${sectionHead('온기에게 질문', '<button class="text-link" data-view="assistant">대화 열기</button>')}
+    <form id="assistantForm">
+      <input class="input" name="message" aria-label="온기에게 물어볼 내용" placeholder="예: 오늘 일정 알려 줘" required>
+      <button class="btn" type="submit">보내기</button>
+    </form>
+    <div class="prompt-list">
+      <button class="text-link" data-fill="오늘 일정 알려줘">오늘 일정</button>
+      <button class="text-link" data-fill="할머니와의 여름 기억을 찾아줘">가족 기억 찾기</button>
+      ${family ? '' : '<button class="text-link" data-fill="오늘 복약 알림 알려줘">복약 알림</button>'}
+    </div>
+  </section></div>`;
+}
+function renderAssistant() {
+  const messages = isFamily() ? state.familyChat : state.chat;
+  const draft = demoView() === 'assistant' && submittedMemoryDemoRun !== demoRun() ? memoryDemoQuestion : '';
+  return `${pageHead('온기와 대화')}
+    <section class="ask-area chat-area" aria-label="온기와 대화">
+      <div class="chat-history" id="chatHistory" role="log" aria-label="대화 기록">
+        ${messages.length ? messages.map(message => `<article class="chat-entry ${message.role === 'user' ? 'user' : ''}">
+          <div class="speaker">${message.role === 'user' ? '나' : '온기'}</div>
+          <p>${esc(message.text)}</p>${message.role === 'assistant' ? chatLinks(message) : ''}
+        </article>`).join('') : '<p class="empty">대화 내역이 없습니다.</p>'}
+      </div>
+      <form id="assistantForm">
+        <input class="input" name="message" aria-label="온기에게 보낼 메시지" placeholder="메시지 입력" value="${esc(draft)}" required>
+        <button class="btn" type="button" id="voiceBtn" aria-label="음성 입력">음성 입력</button>
+        <button class="btn primary" type="submit">보내기</button>
+      </form>
+      <div class="prompt-list">
+        <button class="text-link" data-fill="어릴 때 할머니와 보낸 여름 기억을 찾아줘">가족 기억 검색</button>
+        <button class="text-link" data-fill="오늘 일정과 복약 알림 알려줘">오늘 일정 확인</button>
+        <button class="text-link" data-fill="요즘 마음이 조금 외로워">요즘 기분 이야기</button>
+      </div>
+      <p class="footer-note">이 브라우저에 저장된 기록과 미리 작성된 답변을 사용합니다.</p>
+    </section>`;
+}
+function memoryPhoto(memory, className) {
+  const photo = memory.photo;
+  return typeof photo === 'string' && /^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(photo)
+    ? `<img class="${className}" src="${photo}" alt="" loading="lazy">`
+    : '';
+}
+function memoryRows(memories, empty = '열람 가능한 기억이 없습니다.') {
+  return memories.length ? `<ul class="record-list">${memories.map(memory => `<li class="record-row memory-row">
+    <div class="memory-main">${memoryPhoto(memory,'memory-thumb')}
+      <div><strong>${esc(memory.title)}</strong>
+        <p class="meta cell-meta">${esc(memory.date)} · ${esc(memory.place || '장소 미입력')}</p>
+      </div>
+    </div>
+    <span class="status">${memory.share === '가족과 공유' ? '가족 공유' : '나만 보기'}</span>
+    <button class="text-link cell-actions" data-action="open-memory-detail" data-id="${esc(memory.id)}">열기</button>
+  </li>`).join('')}</ul>` : `<p class="empty empty-list">${empty}</p>`;
+}
+function renderMemory() {
+  const memories = visibleMemories();
+  const canAdd = !isFamily() || familyViewer()?.memories;
+  return `${pageHead('가족 기억', '',
+    canAdd ? '<button class="btn primary" data-action="open-memory">기억 추가</button>' : '')}
+    <section class="page-section">
+      <div class="ask-area search-area">
+        <form id="memorySearch">
+          <input class="input" name="query" type="search" placeholder="제목, 장소, 이야기로 검색" aria-label="기억 검색어">
+          <button class="btn">검색</button>
+        </form>
+        <div class="prompt-list">
+          <button class="text-link" data-fill-memory="여름">여름 가족 기억</button>
+          <button class="text-link" data-fill-memory="벚꽃">손녀와 본 벚꽃</button>
+        </div>
+      </div>
+      ${sectionHead('기억 목록', `<span class="meta" id="memoryCount" role="status">${memories.length}개의 기억</span>`)}
+      <div id="memorySearchResult">${memoryRows(memories)}</div>
+    </section>`;
+}
+function renderHealth() {
+  const shared = familyViewer()?.health && state.consents.healthShare;
+  const family = isFamily();
+  const records = family && !shared ? [] : [...state.health].sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
+  const latest = records.find(item => item.kind === '혈압');
+  return `${pageHead('건강과 복약', family ? '공유된 건강 기록' : '',
+    family ? '' : '<button class="btn primary" data-action="open-health">건강 기록 추가</button>')}
+    ${family ? '' : `<section class="page-section" id="medications">
+      ${sectionHead('오늘의 복약', '<button class="text-link" data-action="open-med">복약 알림 추가</button>')}
+      <ul class="record-list">
+        ${state.meds.map(med => `<li class="record-row"><div><strong>${esc(med.name)}</strong>
+          <p class="meta numeric">${esc(med.time)}</p></div>
+          <span class="status ${med.done ? 'done' : 'pending'}">${med.done ? '확인 완료' : '확인 대기'}</span>
+          <button class="btn small cell-actions" data-action="toggle-med" data-id="${esc(med.id)}" aria-pressed="${med.done}">${med.done ? '확인 취소' : '복용 확인'}</button></li>`).join('')}
+      </ul>
+      ${renderCareCheck()}
+    </section>`}
+    <section class="page-section">
+      ${sectionHead('건강 기록')}
+      ${latest ? `<div class="latest-reading">
+        <div><span class="meta">최근 혈압</span><div class="reading numeric">${esc(latest.value)} <span>${esc(latest.unit)}</span></div></div>
+        <span class="meta numeric">${esc(latest.date)} · ${esc(latest.source)}</span>
+      </div>` : ''}
+      ${records.length ? `<table class="data-table">
+        <thead><tr><th scope="col">기록</th><th scope="col">측정값</th><th scope="col">기록 일시</th><th scope="col">입력 방식</th></tr></thead>
+        <tbody>${records.map(item => `<tr><th scope="row">${esc(item.kind)}</th><td class="numeric">${esc(item.value)} ${esc(item.unit)}</td>
+          <td class="numeric">${esc(item.date)} · ${esc(item.time)}</td><td class="meta">${esc(item.source)}</td></tr>`).join('')}</tbody>
+      </table>` : '<p class="empty empty-list">열람 가능한 건강 기록이 없습니다.</p>'}
+      ${family ? '' : `<div class="setting-row subsection"><div>
+        <label for="healthPermission">가족과 건강 기록 공유</label>
+        <p class="meta">가족별 열람 권한은 가족 공유에서 관리합니다.</p></div>
+        <input id="healthPermission" type="checkbox" class="toggle" data-action="health-share" ${state.consents.healthShare ? 'checked' : ''}>
+      </div>`}
+    </section>`;
+}
+function renderCareCheck() {
+  const check = state.careCheck;
+  const consent = connectedFamily().find(member => member.id === state.careConsent.memberId);
+  const labels = {
+    recheck:'복약 재확인 요청',
+    deferred:'보호자 알림 보류',
+    confirmed:'복약 확인 완료',
+    notified:'보호자 화면에 알림 표시',
+    blocked:'보호자 알림 미표시 · 조건 미충족'
+  };
+  const waiting = check?.stage === 'recheck' || check?.stage === 'deferred';
+  const status = check?.stage === 'notified' && careMedication(check)?.done ? 'confirmed' : check?.stage;
+  return `<section class="subsection care-panel" id="care-check">
+    <div class="action-row"><div>
+      <h3>복약 안부 확인</h3>
+      <p class="meta">${consent ? esc(consent.name) + ' · 재확인 요청 후 ' + esc(state.careConsent.minutes) + '분간 응답 없을 때 알림' : '보호자 알림 동의 없음'}</p>
+    </div><button class="text-link" data-action="open-care-consent">알림 설정</button></div>
+    ${check ? `<div class="care-state" aria-live="polite"><strong>${labels[status]}</strong>
+      <ul class="meta">${check.logs.map(log => `<li>${esc(log)}</li>`).join('')}</ul>
+    </div>` : ''}
+    <div class="actions">
+      ${waiting
+        ? `<button class="btn small" data-action="care-confirm">복용 확인</button>
+          ${check.stage === 'recheck' ? '<button class="btn small" data-action="care-defer">나중에 확인</button>' : ''}
+          <button class="btn small" data-action="care-advance">${check.stage === 'deferred' ? '보류 시간 경과' : '응답 없이 ' + esc(check.minutes) + '분 경과'}</button>`
+        : '<button class="btn small" data-action="care-start">재확인 요청</button>'}
+    </div>
+    <p class="footer-note">시간 경과를 재현합니다. 알림은 이 브라우저의 보호자 화면에만 표시됩니다.</p>
+  </section>`;
+}
+function showCareConsent() {
+  showModal('복약 안부 알림 설정', `<form id="careConsentForm">
+    <label class="label">알림 수신자<select class="select" name="memberId">
+      <option value="">선택 안 함</option>${connectedFamily().map(member => `<option value="${esc(member.id)}" ${member.id === state.careConsent.memberId ? 'selected' : ''}>${esc(member.name)}</option>`).join('')}
+    </select></label>
+    <label class="label">재확인 대기 시간<select class="select" name="minutes">
+      ${[15,30,60].map(minutes => `<option value="${minutes}" ${state.careConsent.minutes === minutes ? 'selected' : ''}>${minutes}분</option>`).join('')}
+    </select></label>
+    <p>지정한 보호자에게는 복약 미확인과 확인 완료 상태만 표시됩니다.</p>
+    <label class="check-label"><input type="checkbox" name="allow" ${state.careConsent.memberId ? 'checked' : ''}> 위 조건에 따른 보호자 알림에 동의합니다.</label>
+    <div class="form-actions"><button class="btn" type="button" data-action="close-modal">취소</button><button class="btn primary">저장</button></div>
+  </form>`);
+}
+function updateCareCheck(action) {
+  if (action === 'care-start') {
+    const med = state.meds.find(med => !med.done);
+    if (!med) {
+      notify('미확인 복약 알림이 없습니다.');
+      return;
+    }
+    state.careCheck = {medId:med.id, stage:'recheck', minutes:state.careConsent.minutes, logs:['확인 시간 경과 · 입주민에게 재확인 요청']};
+  } else {
+    const check = state.careCheck;
+    if (!check || !['recheck', 'deferred'].includes(check.stage)) return;
+    if (action === 'care-confirm') {
+      const med = careMedication(check);
+      if (med) med.done = true;
+      check.stage = 'confirmed';
+      check.logs.push('입주민 확인 · 보호자 알림 생략');
+    } else if (action === 'care-defer') {
+      check.stage = 'deferred';
+      check.logs.push('입주민이 확인을 미뤄 보호자 알림 보류');
+    } else if (check.stage === 'deferred') {
+      check.stage = 'recheck';
+      check.logs.push('보류 시간 경과 · 입주민에게 재확인 요청');
+    } else {
+      const recipient = connectedFamily().find(member => member.id === state.careConsent.memberId);
+      check.stage = recipient && state.consents.proactive ? 'notified' : 'blocked';
+      if (check.stage === 'notified') {
+        check.memberId = recipient.id;
+        check.logs.push('재확인에 응답 없음 · ' + recipient.name + ' 화면에 알림 표시');
+      } else {
+        check.logs.push('알림 설정, 동의 또는 수신자 조건 미충족');
+      }
+    }
+  }
+  persist();
+  render();
+}
+function renderSchedule() {
+  const dayGroups = new Map();
+  for (const event of upcoming()) {
+    if (!dayGroups.has(event.date)) dayGroups.set(event.date, []);
+    dayGroups.get(event.date).push(event);
+  }
+  const family = isFamily();
+  const actions = (!family || familyViewer() ? '<button class="btn" data-action="open-visit">방문 일정 추가</button>' : '')
+    + (family ? '' : '<button class="btn primary" data-action="open-appointment">병원 예약 요청</button>');
+  return `${pageHead('일정 · 예약', '', actions)}
+    <section class="page-section">
+      ${sectionHead('다가오는 일정')}
+      ${[...dayGroups].map(([date, events]) => `<div class="day-group">
+        <h3>${dateLabel(date)}</h3>
+        <ul class="record-list">${events.map(event => eventRow(event)).join('')}</ul>
+      </div>`).join('') || '<p class="empty empty-list">다가오는 일정이 없습니다.</p>'}
+    </section>
+    ${family ? '' : `<section class="page-section">
+      ${sectionHead('병원 예약 요청 내역')}
+      ${state.requests.length ? `<ul class="record-list">
+        ${state.requests.map(request => `<li class="record-row no-action"><div><strong>${esc(request.title)}</strong>
+          <p class="meta">${esc(request.place)} · ${esc(request.date)} ${esc(request.time)}</p></div>
+          <span class="status">${esc(request.status)} · 병원 미전송</span>
+        </li>`).join('')}
+      </ul>` : '<p class="empty empty-list">저장된 병원 예약 요청이 없습니다.</p>'}
+    </section>`}`;
+}
+function showVisitForm() {
+  showModal('가족 방문 일정', `<form id="visitForm">
+    <label class="label">일정 이름<input class="input" name="title" value="가족 방문" required maxlength="120"></label>
+    <div class="form-row"><label class="label">날짜<input class="input" name="date" type="date" min="${today()}" value="${dateAfter(1)}" required></label>
+    <label class="label">시간<input class="input" name="time" type="time" value="15:00" required></label></div>
+    <div class="form-actions"><button class="btn" type="button" data-action="close-modal">취소</button><button class="btn primary">일정 공유</button></div>
+  </form>`);
+}
+function showVisitApproval(event) {
+  if (!event || event.status !== '확인 대기') return;
+  showModal('가족 방문 일정 확인', `<p>${esc(event.title)} · ${dateLabel(event.date)} ${esc(event.time)}</p>
+    <p>캘린더 등록을 승인하시겠습니까?</p>
+    <p class="footer-note">${runtime ? '모의 캘린더에 MCP로 등록합니다.' : '승인 내역만 저장합니다. 외부 캘린더는 연동되지 않습니다.'}</p>
+    <div class="form-actions">
+      <button class="btn" data-action="visit-decision" data-choice="skip" data-id="${esc(event.id)}">일정만 확인</button>
+      <button class="btn primary" data-action="visit-decision" data-choice="approve" data-id="${esc(event.id)}">등록 승인</button>
+    </div>`);
+}
+function renderHomeControl() {
+  const active = state.devices.filter(device => device.on).length;
+  return `${pageHead('우리 집')}
+    <section class="page-section">
+      ${sectionHead('기기 제어')}
+      <table class="data-table">
+        <thead><tr><th scope="col">기기</th><th scope="col">위치</th><th scope="col">가상 상태</th><th scope="col">전원</th></tr></thead>
+        <tbody>${state.devices.map(device => `<tr>
+          <th scope="row">${esc(device.name)}</th><td class="meta">${esc(device.room)}</td>
+          <td class="status ${device.on ? 'done' : ''}">${device.on ? '켜짐' : '꺼짐'}</td>
+          <td><input class="toggle" type="checkbox" data-action="toggle-device" data-id="${esc(device.id)}" ${device.on ? 'checked' : ''} aria-label="${esc(device.name)} 전원"></td>
+        </tr>`).join('')}</tbody>
+      </table>
+      <p class="footer-note">전원 변경은 가상 기기에만 반영됩니다.</p>
+    </section>
+    <section class="page-section">
+      ${sectionHead('기기 연결 현황')}
+      <dl class="record-list">
+        <div class="record-row no-action"><dt>실제 기기</dt><dd class="status">연결 정보 없음</dd></div>
+        <div class="record-row no-action"><dt>가상 기기 <span class="meta">· ${active}개 기기 작동 중</span></dt>
+          <dd class="status">마지막 변경 · ${state.deviceUpdated ? esc(state.deviceUpdated) : '기록 없음'}</dd></div>
+      </dl>
+    </section>`;
+}
+function renderFamily() {
+  if (isFamily()) {
+    const member = familyViewer();
+    const careStatus = sharedCareStatus();
+    const requests = state.helperRequests.filter(request =>
+      member && (request.memberId ? request.memberId === member.id : request.to === member.name));
+    return `${pageHead('가족 공유')}
+      <section class="page-section" id="family-alerts">
+        ${sectionHead('안부 알림')}
+        ${careStatus === 'pending' ? '<p class="notice warning">아직 복약 확인을 받지 못했습니다. 입주민께 복용 여부를 확인해 주세요.</p>'
+          : careStatus === 'confirmed' ? '<p class="notice"><strong>복약 확인 완료</strong> · 입주민이 복용 여부를 확인했습니다.</p>'
+          : '<p class="empty empty-list">안부 알림이 없습니다.</p>'}
+        ${requests.length ? `<ul class="record-list subsection">${requests.map(request =>
+          `<li class="record-row no-action"><div><strong>입주민 도움 요청</strong><p>${esc(request.note)}</p></div><span class="status">공유됨</span></li>`
+        ).join('')}</ul>` : ''}
+      </section>
+      <section class="page-section">
+        ${sectionHead('내 열람 권한')}
+        <dl class="record-list">
+          <div class="record-row no-action"><dt>가족 기억</dt><dd class="status">${member?.memories ? '열람 가능' : '공유 안 됨'}</dd></div>
+          <div class="record-row no-action"><dt>건강 기록</dt><dd class="status">${member?.health && state.consents.healthShare ? '열람 가능' : '공유 안 됨'}</dd></div>
+        </dl>
+        ${member ? '' : '<p class="footer-note">초대 수락 후 공유된 기록을 볼 수 있습니다.</p>'}
+      </section>`;
+  }
+  return `${pageHead('가족 공유', '', '<button class="btn primary" data-action="open-invite">가족 초대</button>')}
+    <section class="page-section">
+      ${sectionHead('공유 범위')}
+      <div class="setting-row"><div><label for="familyHealthPermission">가족과 건강 기록 공유</label>
+        <p class="meta">이 설정과 가족별 열람 권한이 모두 켜져 있어야 기록이 공유됩니다.</p></div>
+        <input id="familyHealthPermission" type="checkbox" class="toggle" data-action="health-share" ${state.consents.healthShare ? 'checked' : ''}>
+      </div>
+      <div class="setting-row"><div><strong>가족 기억</strong><p class="meta">공유 범위는 기억을 저장할 때 정합니다.</p></div>
+        <button class="text-link" data-view="memory">공유된 기억 · ${state.memories.filter(memory => memory.share === '가족과 공유').length}개</button>
+      </div>
+    </section>
+    <section class="page-section">
+      ${sectionHead('가족 구성원')}
+      ${state.family.length ? `<table class="data-table members">
+        <thead><tr><th scope="col">이름</th><th scope="col">연결 상태</th><th scope="col" class="check-cell">가족 기억</th><th scope="col" class="check-cell">건강 기록</th><th scope="col">관리</th></tr></thead>
+        <tbody>${state.family.map(member => `<tr>
+          <th scope="row">${esc(member.name)} <span class="meta">· ${esc(member.role)}</span><p class="meta">${esc(member.email)}</p></th>
+          <td class="member-status status ${member.accepted ? 'done' : member.revoked ? '' : 'pending'}">${member.accepted ? '연결됨' : member.revoked ? '공유 해제됨' : '초대 대기'}</td>
+          <td class="check-cell">${member.accepted ? `<input type="checkbox" data-action="member-perm" data-id="${esc(member.id)}" data-scope="memories" ${member.memories ? 'checked' : ''} aria-label="${esc(member.name)} 가족 기억 공유">` : '<span class="meta">해당 없음</span>'}</td>
+          <td class="check-cell">${member.accepted ? `<input type="checkbox" data-action="member-perm" data-id="${esc(member.id)}" data-scope="health" ${member.health ? 'checked' : ''} aria-label="${esc(member.name)} 건강 기록 공유">` : '<span class="meta">해당 없음</span>'}</td>
+          <td>${member.accepted
+            ? `<button class="text-link" data-action="revoke-member" data-id="${esc(member.id)}">공유 해제</button>`
+            : `<button class="btn small" data-action="accept-invite" data-id="${esc(member.id)}">${member.revoked ? '다시 연결' : '초대 수락'}</button>`}</td>
+        </tr>`).join('')}</tbody>
+      </table>` : '<p class="empty empty-list">등록된 가족이 없습니다.</p>'}
+      <p class="footer-note">초대 내역은 이 브라우저에서만 관리됩니다.</p>
+    </section>
+    <section class="page-section" id="direct-help">
+      ${sectionHead('가족 도움 요청', '<button class="text-link" data-action="open-help">도움 요청</button>')}
+      ${state.helperRequests.length ? `<ul class="record-list">${state.helperRequests.map(request =>
+        `<li class="record-row no-action"><div><strong>${esc(request.to)}에게 도움 요청</strong><p class="meta">${esc(request.note)}</p></div><span class="status">보호자 화면에 표시</span></li>`
+      ).join('')}</ul>` : '<p class="empty empty-list">저장된 도움 요청이 없습니다.</p>'}
+      <button class="text-link subsection" data-view="health" data-target="care-check">복약 안부 알림 설정</button>
+    </section>`;
+}
+function renderCommunity() {
+  const services = [
+    ['식사 지원', '식사 준비나 배달'],
+    ['생활 도움', '정리와 집안일'],
+    ['이동 지원', '병원 방문이나 외출 이동']
+  ];
+  return `${pageHead('단지 생활 서비스')}
+    <section class="page-section">
+      ${sectionHead('지원 항목')}
+      <ul class="record-list">${services.map(([name, description]) => `<li class="record-row no-action">
+        <div><strong>${name}</strong><p class="meta">${description}</p></div>
+        <button class="btn small cell-actions" data-service="${name}" aria-label="${name} 요청">요청</button>
+      </li>`).join('')}</ul>
+    </section>
+    <section class="page-section">
+      ${sectionHead('내 요청')}
+      ${state.communityRequests.length ? `<ul class="record-list">
+        ${state.communityRequests.map(request => `<li class="record-row no-action">
+          <div><strong>${esc(request.service)}</strong><p class="meta">${esc(request.date)} ${esc(request.time || '')}${request.note ? ' · ' + esc(request.note) : ''}</p></div>
+          <span class="status">${esc(request.status)} · 업체 미접수</span>
+        </li>`).join('')}
+      </ul>` : '<p class="empty empty-list">저장된 서비스 요청이 없습니다.</p>'}
+      <p class="footer-note">이 브라우저에 요청 내역만 저장합니다. 업체 접수와 결제는 지원하지 않습니다.</p>
+    </section>`;
+}
+function renderSubscription() {
+  const plans = [
+    {id:'basic', name:'안심 기본', description:'개인 기억과 건강 기록', features:['가족 기억 보관', '건강 기록과 복약 알림', 'AI 대화']},
+    {id:'family', name:'가족 연결', description:'가족 기록·일정 공유', features:['기본 기능 포함', '가족 초대와 공유 설정', '방문 일정 확인']},
+    {id:'care', name:'생활 케어', description:'단지 생활 지원', features:['가족 연결 기능 포함', '단지 서비스 요청', '우선 알림 설정']}
+  ];
+  const selected = plans.find(plan => plan.id === state.plan);
+  return `${pageHead('구독 관리', '요금 미정 · 결제 기능 미지원')}
+    <section class="page-section">
+      ${sectionHead('구독 현황')}
+      <ul class="record-list"><li class="record-row">
+        <strong>${selected?.name ?? '선택한 요금제 없음'}</strong><span class="status">${state.subscriptionStatus === '선택 검토 중' ? '선택 저장됨' : esc(state.subscriptionStatus)}</span>
+        <span class="actions cell-actions">
+          <button class="btn small" data-action="subscription-status" data-status="변경 검토" ${selected ? '' : 'disabled'}>변경 검토</button>
+          <button class="text-link" data-action="subscription-status" data-status="해지 검토" ${selected ? '' : 'disabled'}>해지 검토</button>
+        </span>
+      </li></ul>
+    </section>
+    <section class="page-section">
+      ${sectionHead('요금제 예시')}
+      <table class="data-table plans">
+        <thead><tr><th scope="col">요금제</th><th scope="col">포함 기능</th><th scope="col">선택</th></tr></thead>
+        <tbody>${plans.map(plan => `<tr class="${selected?.id === plan.id ? 'plan-selected' : ''}">
+          <th scope="row">${plan.name}<p class="meta">${plan.description}</p></th>
+          <td><ul class="plan-features">${plan.features.map(feature => `<li>${feature}</li>`).join('')}</ul></td>
+          <td><button class="btn small" data-action="select-plan" data-plan="${plan.id}" aria-label="${plan.name} 선택" aria-pressed="${selected?.id === plan.id}">${selected?.id === plan.id ? '선택됨' : '선택'}</button></td>
+        </tr>`).join('')}</tbody>
+      </table>
+      <p class="footer-note">가족 정보의 열람 권한은 가족 공유에서 관리합니다.</p>
+    </section>`;
+}
+function renderRemembrance() {
+  const memories = visibleMemories().filter(memory => memory.share === '가족과 공유');
+  return `${pageHead('가족 추억관', '', `<button class="btn" data-action="open-digital-human" ${memories.length ? '' : 'disabled'}>기억 프로필 보기</button>`)}
+    <section class="page-section">
+      ${sectionHead('가족이 공유한 기억', '<button class="text-link" data-view="memory">가족 기억 검색</button>')}
+      ${memoryRows(memories)}
+    </section>
+    <section class="page-section">
+      ${sectionHead('추모 기능')}
+      <p class="meta">가족이 공유한 글과 사진을 모은 기억 프로필입니다.</p>
+      ${isFamily() ? '' : `<div class="setting-row subsection"><div><label for="memorialConsent">추모 음성 사용 동의 검토</label>
+        <p class="meta">동의 검토 상태만 저장합니다. 음성·영상 생성은 지원하지 않습니다.</p></div>
+        <input id="memorialConsent" type="checkbox" class="toggle" data-action="memorial-consent" ${state.consents.memorialVoice ? 'checked' : ''}>
+      </div>`}
+    </section>`;
+}
+function renderSettings() {
+  return `${pageHead('설정 · 동의')}
+    <section class="page-section">
+      ${sectionHead('동의 설정')}
+      <div class="setting-row"><div><label for="settingsHealthShare">가족과 건강 기록 공유</label>
+        <p class="meta">가족별 열람 권한은 가족 공유에서 관리합니다.</p></div>
+        <input id="settingsHealthShare" type="checkbox" class="toggle" data-action="health-share" ${state.consents.healthShare ? 'checked' : ''}>
+      </div>
+      <div class="setting-row"><div><label for="proactiveConsent">복약 안부 알림</label>
+        <p class="meta">동의 조건이 충족되면 보호자 화면에 알림을 표시합니다.</p></div>
+        <input id="proactiveConsent" type="checkbox" class="toggle" data-action="proactive-consent" ${state.consents.proactive ? 'checked' : ''}>
+      </div>
+      <div class="setting-row"><div><label for="voiceIdentity">화자 인식 설정</label>
+        <p class="meta">설정만 저장합니다. 음성 본인 인증은 지원하지 않습니다.</p></div>
+        <input id="voiceIdentity" type="checkbox" class="toggle" data-action="voice-identity" ${state.consents.voiceIdentity ? 'checked' : ''}>
+      </div>
+    </section>
+    <section class="page-section">
+      ${sectionHead('데이터 관리')}
+      <dl class="record-list">
+        <div class="record-row no-action"><dt>저장 위치</dt><dd class="status">이 브라우저</dd></div>
+        <div class="record-row no-action"><dt>외부 서비스</dt><dd class="status">연결되지 않음</dd></div>
+        <div class="record-row no-action"><dt>로그인 인증</dt><dd class="status">샘플 프로필</dd></div>
+      </dl>
+      <div class="setting-row subsection"><p class="meta">초기화하면 이 브라우저에 추가한 기록과 설정이 삭제됩니다.</p>
+        <button class="btn danger" data-action="reset-data">샘플 데이터 초기화</button></div>
+    </section>`;
+}
+function showModal(title, body) {
+  const root = document.getElementById('modalRoot');
+  if (!root.firstElementChild) modalOpener = document.activeElement;
+  root.innerHTML = `<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head"><h2 id="modalTitle">${esc(title)}</h2><button class="modal-close" data-action="close-modal" aria-label="닫기">×</button></div>${body}
+  </section></div>`;
+  document.querySelector('.app').inert = true;
+  (root.querySelector('form input:not([type=hidden]), form select, form textarea') || root.querySelector('.modal-close')).focus();
+}
+function closeModal(restoreFocus = true) {
+  const root = document.getElementById('modalRoot');
+  if (!root.firstElementChild) return;
+  root.innerHTML = '';
+  document.querySelector('.app').inert = false;
+  if (restoreFocus && modalOpener?.isConnected) modalOpener.focus();
+  modalOpener = null;
+}
+function showRolePicker() {
+  const family = isFamily();
+  showModal('화면 선택', `<div class="role-options">
+    <button class="btn" aria-pressed="${!family}" data-action="set-role" data-role="resident">입주민 <span>기록 · 동의 관리</span></button>
+    ${state.family.map(member => `<button class="btn" aria-pressed="${family && activeFamilyId === member.id}" data-action="set-role" data-role="family" data-id="${esc(member.id)}">${esc(member.name)} <span>보호자 화면</span></button>`).join('')}
+  </div>`);
+}
+function showMemoryForm(){showModal('기억 추가',`<form id="memoryForm"><label class="label">기억 제목<input class="input" name="title" required placeholder="예: 여의도 벚꽃 나들이"></label><div class="form-row"><label class="label">날짜<input class="input" name="date" type="date" value="${today()}"></label><label class="label">장소<input class="input" name="place"></label></div><label class="label">이야기<textarea class="textarea" name="text" required placeholder="함께한 사람이나 기억에 남는 일을 적어 주세요."></textarea></label><label class="label">사진 (선택)<input class="input" name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label><label class="label">공유 범위<select class="select" name="share">${isFamily() ? "" : "<option>나만 보기</option>"}<option>가족과 공유</option></select></label><div class="notice">사진은 이 브라우저에 저장됩니다.</div><div class="form-actions"><button class="btn" type="button" data-action="close-modal">취소</button><button class="btn primary">저장</button></div></form>`)}
+function showHealthForm(){showModal('건강 기록 추가',`<form id="healthForm"><label class="label">기록 종류<select class="select" name="kind"><option>혈압</option><option>체중</option><option>혈당</option><option>기타 메모</option></select></label><div class="form-row"><label class="label">측정값 또는 메모<input class="input" name="value" required placeholder="예: 128 / 78"></label><label class="label">단위<input class="input" name="unit" placeholder="예: mmHg"></label></div><div class="form-row"><label class="label">기록 날짜<input class="input" name="date" type="date" value="${today()}"></label><label class="label">기록 시각<input class="input" name="time" type="time" value="08:00"></label></div><div class="form-actions"><button class="btn" type="button" data-action="close-modal">취소</button><button class="btn primary">저장</button></div></form>`)}
+function showAppointmentForm(){showModal('병원 예약 요청',`<form id="appointmentForm"><label class="label">병원명<input class="input" name="place" required></label><label class="label">진료 내용<input class="input" name="title" required placeholder="예: 정기 진료"></label><div class="form-row"><label class="label">희망 날짜<input class="input" name="date" type="date" required></label><label class="label">희망 시간<input class="input" name="time" type="time" required></label></div><label class="label">메모 (선택)<input class="input" name="memo" placeholder="전달할 내용"></label><div class="form-actions"><button class="btn" type="button" data-action="close-modal">취소</button><button class="btn primary">내용 확인</button></div></form>`)}
+function inviteDefaults() {
+  if (demoView() !== 'family') return { name: '', email: '' };
+  const usedEmails = new Set(state.family.map(member => member.email.toLowerCase()));
+  let name = '보호자';
+  let email = 'care-demo@example.com';
+  for (let number = 2; usedEmails.has(email); number++) {
+    name = '보호자 ' + number;
+    email = 'care-demo+' + number + '@example.com';
+  }
+  return { name, email };
+}
+function showInviteForm() {
+  const { name, email } = inviteDefaults();
+  showModal('가족 초대', `<form id="inviteForm">
+    <label class="label">이름<input class="input" name="name" value="${esc(name)}" required></label>
+    <label class="label">이메일<input class="input" name="email" type="email" value="${esc(email)}" required placeholder="name@example.com"></label>
+    <div class="label">공유 권한</div>
+    <div class="member-perms">
+      <label class="check-label"><input type="checkbox" name="memories" checked> 가족 기억 공유</label>
+      <label class="check-label"><input type="checkbox" name="health"> 건강 기록 공유</label>
+    </div>
+    <div class="notice warning" style="margin-top:13px">초대 이메일은 발송되지 않습니다. 건강 기록을 공유하려면 별도 동의가 필요합니다.</div>
+    <div class="form-actions"><button class="btn" type="button" data-action="close-modal">취소</button><button class="btn primary">초대 저장</button></div>
+  </form>`);
+}
+function showHelpForm(){const members=connectedFamily();if(!members.length){notify('도움을 요청하려면 가족이 먼저 초대를 수락해야 합니다.');return}showModal('가족에게 도움 요청',`<form id="helpForm"><label class="label">받는 가족<select class="select" name="to" required>${members.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label><label class="label">요청 내용<textarea class="textarea" name="note" required></textarea></label><div class="notice warning">요청은 이 브라우저의 보호자 화면에만 표시됩니다.</div><div class="form-actions"><button class="btn" type="button" data-action="close-modal">취소</button><button class="btn primary">요청 저장</button></div></form>`)}
+function showMedForm(){showModal('복약 알림 추가',`<form id="medForm"><label class="label">약 이름<input class="input" name="name" required></label><label class="label">알림 시간<input class="input" name="time" type="time" value="09:00" required></label><div class="notice">복약 정보는 이 브라우저에 저장됩니다. 푸시 알림은 지원하지 않습니다.</div><div class="form-actions"><button class="btn" type="button" data-action="close-modal">취소</button><button class="btn primary">저장</button></div></form>`)}
+
+function matchingMemories(query) {
+  const normalized = query.toLowerCase();
+  const words = normalized.match(/[a-z0-9가-힣]{2,}/g) ?? [];
+  const excluded = new Set(['어디','어디에','있었지','갔었지','찾아줘','알려줘','기억','궁금해','지난번','지난번에','보고','싶어','있어','관련','사진','이야기','함께']);
+  const tokens = words.map(word => word.replace(/(이랑|랑|하고|에서|으로|에게|부터|까지|은|는|이|가|을|를|와|과)$/, ''))
+    .filter(word => word.length >= 2 && !excluded.has(word));
+  const entries = visibleMemories().map(memory => {
+    const title = memory.title.toLowerCase();
+    const contents = [memory.title, memory.text, memory.place].join(' ').toLowerCase();
+    const score = contents.includes(normalized) ? 10 : tokens.reduce((count, word) => count + (title.includes(word) ? 3 : contents.includes(word) ? 1 : 0), 0);
+    return {memory, score};
+  });
+  return entries.filter(entry => entry.score > 0).sort((a,b) => b.score - a.score).map(entry => entry.memory);
+}
+function chatLinks(message) {
+  const references = (message.memoryIds ?? []).map(id => visibleMemories().find(memory => memory.id === id)).filter(Boolean);
+  const actions = {
+    help: ['family','가족 도움 요청','direct-help'],
+    care: ['health','복약 확인','medications'],
+    schedule: ['schedule','일정 보기',''],
+    control: ['smart-home','우리 집 조명 확인',''],
+  };
+  return (references.length ? `<div class="chat-links">${references.map(memory =>
+    `<button class="text-link" data-action="open-memory-detail" data-id="${esc(memory.id)}">${esc(memory.title)} 열기</button>`
+  ).join('')}</div>` : '') + (actions[message.action] ? `<div class="chat-links"><button class="btn small" data-view="${actions[message.action][0]}" data-target="${actions[message.action][2]}">${actions[message.action][1]}</button></div>` :
+    message.action === 'appointment' ? '<div class="chat-links"><button class="btn small" data-action="open-appointment">병원 예약 요청</button></div>' : '');
+}
+function handleChat(text) {
+  const message = String(text ?? '').trim();
+  if (!message) return;
+  const conversation = isFamily() ? state.familyChat : state.chat;
+  const answer = {role:'assistant', text:'가족 기억이나 방문 일정이 궁금하면 물어보세요.'};
+  const sharedMemories = visibleMemories().filter(memory => memory.share === '가족과 공유');
+  if (/외롭|심심|속상|마음|혼자/.test(message)) {
+    answer.text = sharedMemories.length
+      ? '그랬군요. 괜찮다면 가족과 함께한 사진이나 이야기를 같이 볼까요?'
+      : '그랬군요. 무슨 일이 있었는지 조금 더 이야기해 주실래요?';
+    if (sharedMemories.length) answer.memoryIds = [sharedMemories[0].id];
+  } else if (/연락|도움 요청/.test(message) && !isFamily()) {
+    answer.text = '어느 가족에게 어떤 도움을 요청할까요?';
+    answer.action = 'help';
+  } else if (/병원|진료|예약/.test(message) && !isFamily()) {
+    answer.text = '어느 병원에 언제 가실 예정인가요? 예약 요청에 병원과 희망 일정을 적어 주세요.';
+    answer.action = 'appointment';
+  } else if (/조명|거실.*불/.test(message) && !isFamily()) {
+    answer.text = '우리 집 화면에서 가상 조명의 전원을 바꿀 수 있어요.';
+    answer.action = 'control';
+  } else if (/복약|약 먹|약을/.test(message)) {
+    if (isFamily()) {
+      answer.text = '보호자에게 온 복약 알림은 가족 공유에 있어요.';
+    } else {
+      const reminder = state.meds.find(med => !med.done);
+      answer.text = reminder ? `${reminder.time} ${reminder.name} 복약 여부를 확인해 주세요.` : '오늘 확인할 약은 더 없어요.';
+      answer.action = 'care';
+    }
+  } else if (/일정|방문|캘린더/.test(message)) {
+    const events = upcoming();
+    const event = /방문/.test(message) ? events.find(item => item.type === '가족 일정')
+      : /오늘/.test(message) ? events.find(item => item.date === today()) : events[0];
+    answer.text = event ? `${dateLabel(event.date)} ${event.time}에 “${event.title}” 일정이 있어요.` : '그 일정은 찾지 못했어요.';
+    answer.action = 'schedule';
+  } else {
+    const [memory] = matchingMemories(message);
+    if (memory) {
+      answer.text = `“${memory.title}”에서 찾았어요. ${memory.text}`;
+      answer.memoryIds = [memory.id];
+    } else if (/기억|사진|할머니|손녀|손주|갔었|추억|이야기/.test(message)) {
+      answer.text = '관련 기억을 찾지 못했어요. 날짜나 장소를 넣어 다시 물어보실래요?';
+    }
+  }
+  conversation.push({role:'user', text:message}, answer);
+  persist();
+  if (currentView === 'home') navTo('assistant');
+  else render();
+  const history = document.getElementById('chatHistory');
+  if (history) history.scrollTop = history.scrollHeight;
+  document.querySelector('#assistantForm [name=message]')?.focus({preventScroll:true});
+}
+
+function toggleHealthShare(element) {
+  state.consents.healthShare = element.checked;
+  persist();
+  notify(element.checked ? '건강 기록 공유에 동의했습니다.' : '건강 기록 공유를 해제했습니다.');
+}
+function showRequestReview(kind, entry) {
+  const appointment = kind === 'appointment';
+  showModal(appointment ? '병원 예약 요청 확인' : '서비스 요청 확인', `<form id="reviewRequestForm">
+    <input type="hidden" name="kind" value="${kind}">
+    ${Object.entries(entry).map(([key,value]) => `<input type="hidden" name="${key}" value="${esc(value)}">`).join('')}
+    <p><strong>${esc(appointment ? entry.place + ' · ' + entry.title : entry.service)}</strong></p>
+    <p>${esc(entry.date)} · ${esc(entry.time)}</p>
+    ${entry.note || entry.memo ? `<p>${esc(entry.note || entry.memo)}</p>` : ''}
+    <p class="footer-note">${appointment ? '요청은 저장만 됩니다. 병원으로 전송되지 않습니다.' : '요청은 저장만 됩니다. 업체에 접수되지 않습니다.'}</p>
+    <div class="form-actions"><button class="btn" type="button" data-action="close-modal">취소</button><button class="btn primary">요청 저장</button></div>
+  </form>`);
+}
+function showCommunityForm(service) {
+  showModal(service + ' 요청', `<form id="communityForm">
+    <input type="hidden" name="service" value="${esc(service)}">
+    <div class="form-row"><label class="label">희망 날짜<input class="input" type="date" name="date" min="${today()}" value="${today()}" required></label>
+    <label class="label">희망 시간<input class="input" type="time" name="time" value="10:00" required></label></div>
+    <label class="label">요청 내용 (선택)<textarea class="textarea" name="note" maxlength="500"></textarea></label>
+    <div class="form-actions"><button class="btn" type="button" data-action="close-modal">취소</button><button class="btn primary">내용 확인</button></div>
+  </form>`);
+}
+function compactPhoto(file) {
+  if (!/^(image\/jpeg|image\/png|image\/webp|image\/gif)$/.test(file.type) || file.size > 4000000) {
+    return Promise.reject(new Error('4MB 이하의 JPG, PNG, WebP, GIF 사진을 선택해 주세요.'));
+  }
+  return createImageBitmap(file).then(bitmap => {
+    const scale = Math.min(1, 900 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const photo = canvas.toDataURL('image/webp', .75);
+    return photo.startsWith('data:image/webp;base64,') ? photo : '';
+  });
+}
+function rememberFocus(element) {
+  const matching = [...document.querySelectorAll('#viewRoot [data-action]')].find(button =>
+    button.dataset.action === element.dataset.action && button.dataset.id === element.dataset.id);
+  const focus = matching || document.querySelector('#viewRoot h1');
+  if (focus) {
+    if (!matching) focus.tabIndex = -1;
+    focus.focus({preventScroll:true});
+  }
+}
+
+document.addEventListener('click', async event => {
+  const target = event.target;
+  if (target.classList.contains('modal-backdrop')) {
+    closeModal();
+    return;
+  }
+  const view = target.closest('[data-view]');
+  if (view) {
+    navTo(view.dataset.view, view.dataset.target);
+    return;
+  }
+  const prompt = target.closest('[data-fill]');
+  if (prompt) {
+    const input = document.querySelector('#assistantForm [name=message]');
+    if (input) {
+      input.value = prompt.dataset.fill;
+      input.focus();
+    }
+    return;
+  }
+  const sample = target.closest('[data-fill-memory]');
+  if (sample) {
+    const form = document.getElementById('memorySearch');
+    form.elements.query.value = sample.dataset.fillMemory;
+    form.requestSubmit();
+    return;
+  }
+  const service = target.closest('[data-service]');
+  if (service && !isFamily()) {
+    showCommunityForm(service.dataset.service);
+    return;
+  }
+  const button = target.closest('button[data-action]');
+  if (!button) return;
+  const {action, id} = button.dataset;
+  const memory = () => visibleMemories().find(item => item.id === id);
+  const member = () => state.family.find(item => item.id === id);
+  const eventById = () => state.events.find(item => item.id === id);
+  const openers = {
+    'open-memory': showMemoryForm, 'open-health': showHealthForm, 'open-appointment': showAppointmentForm,
+    'open-invite': showInviteForm, 'open-med': showMedForm, 'open-help': showHelpForm, 'open-visit': showVisitForm,
+    'open-care-consent': showCareConsent
+  };
+  if (action === 'close-modal') { closeModal(); return; }
+  if (action === 'switch-role') { showRolePicker(); return; }
+  if (action === 'set-role') {
+    role = button.dataset.role;
+    activeFamilyId = id ?? 'f1';
+    if (role === 'family') state.familyChat = [];
+    navTo('home');
+    return;
+  }
+  if (action === 'open-memory-detail' && memory()) {
+    const record = memory();
+    showModal(record.title, `<p>${esc(record.date)} · ${esc(record.place)} · ${esc(record.share)}</p>
+      ${memoryPhoto(record,'memory-photo')}<p>${esc(record.text)}</p>
+      <div class="form-actions">${!isFamily() ? `<button class="btn danger" data-action="delete-memory" data-id="${esc(record.id)}">기억 삭제</button>` : ''}
+      <button class="btn" data-action="close-modal">닫기</button></div>`);
+    return;
+  }
+  if (action === 'open-digital-human') {
+    const records = visibleMemories().filter(item => item.share === '가족과 공유');
+    if (records.length) showModal('기억 프로필', `<p>가족이 공유한 기억 목록입니다.</p>${memoryRows(records)}`);
+    return;
+  }
+  if (openers[action]) {
+    const familyCanOpen = (action === 'open-visit' && familyViewer()) || (action === 'open-memory' && familyViewer()?.memories);
+    if (!isFamily() || familyCanOpen) openers[action]();
+    return;
+  }
+  if (isFamily()) return;
+  if (action === 'approve-visit') { showVisitApproval(eventById()); return; }
+  if (action === 'visit-decision' && eventById()?.status === '확인 대기') {
+    const visit = eventById();
+    const approved = button.dataset.choice === 'approve';
+    if (approved && runtime) {
+      const decisionButtons = [...document.querySelectorAll('#modalRoot [data-action="visit-decision"]')];
+      decisionButtons.forEach(item => { item.disabled = true; });
+      try {
+        await runtime.run('calendar/approve', { id, role, confirmed: true });
+      } catch (error) {
+        decisionButtons.forEach(item => { item.disabled = false; });
+        notify(error.message);
+        return;
+      }
+    }
+    visit.status = '확인 완료';
+    visit.calendarResult = approved
+      ? (runtime ? '모의 캘린더 등록 완료 · MCP' : '캘린더 등록 승인 · 모의 처리')
+      : '일정 확인 · 캘린더 등록 생략';
+    closeModal();
+    notify(approved
+      ? (runtime ? '모의 캘린더에 일정을 등록했습니다.' : '캘린더 승인 내역을 저장했습니다.')
+      : '방문 일정 확인을 저장했습니다.');
+  } else if (action === 'toggle-med') {
+    const med = state.meds.find(item => item.id === id);
+    if (!med) return;
+    const check = state.careCheck?.medId === id ? state.careCheck : null;
+    if (!med.done && (check?.stage === 'recheck' || check?.stage === 'deferred')) {
+      updateCareCheck('care-confirm');
+      rememberFocus(button);
+      return;
+    }
+    med.done = !med.done;
+    if (check?.stage === 'notified') {
+      check.logs.push(med.done ? '알림 표시 이후 입주민이 복용 확인' : '입주민이 복용 확인을 취소');
+    } else if (check?.stage === 'confirmed' && !med.done) {
+      check.stage = 'recheck';
+      check.logs.push('입주민이 복용 확인을 취소 · 재확인 대기');
+    }
+    notify(med.done ? '복용 확인을 저장했습니다.' : '복용 확인을 취소했습니다.');
+  } else if (['care-start','care-confirm','care-defer','care-advance'].includes(action)) {
+    updateCareCheck(action);
+    rememberFocus(button);
+    return;
+  } else if (action === 'accept-invite' && member()) {
+    member().accepted = true;
+    member().revoked = false;
+    notify('가족을 연결했습니다.');
+  } else if (action === 'revoke-member' && member()) {
+    Object.assign(member(), {accepted:false,revoked:true,memories:false,health:false});
+    if (state.careConsent.memberId === id) state.careConsent.memberId = '';
+    state.familyChat = [];
+    notify('공유를 해제했습니다.');
+  } else if (action === 'delete-memory' && memory()) {
+    state.memories = state.memories.filter(item => item.id !== id);
+    closeModal();
+    notify('기억을 삭제했습니다.');
+  } else if (action === 'select-plan') {
+    const name = {basic:'안심 기본',family:'가족 연결',care:'생활 케어'}[button.dataset.plan];
+    if (!name) return;
+    showModal('요금제 선택', `<p><strong>${name}</strong> 요금제를 선택하시겠습니까?</p><p>선택 내역만 저장합니다.</p>
+      <div class="form-actions"><button class="btn" data-action="close-modal">취소</button><button class="btn primary" data-action="confirm-plan" data-plan="${button.dataset.plan}">선택</button></div>`);
+    return;
+  } else if (action === 'confirm-plan') {
+    state.plan = button.dataset.plan;
+    state.subscriptionStatus = '선택 검토 중';
+    closeModal();
+    notify('선택한 요금제를 저장했습니다.');
+  } else if (action === 'subscription-status' && state.plan !== '없음') {
+    state.subscriptionStatus = button.dataset.status === '변경 검토' ? '변경 검토 중' : '해지 검토 중';
+    notify('검토 상태를 저장했습니다.');
+  } else if (action === 'reset-data') {
+    if (!confirm('이 브라우저의 기록과 설정을 삭제하고 초기화하시겠습니까?')) return;
+    state = structuredClone(seed);
+    notify('초기화했습니다.');
+  } else {
+    return;
+  }
+  persist();
+  render();
+  rememberFocus(button);
+});
+
+document.addEventListener('change', async event => {
+  const element = event.target;
+  if (isFamily() || element.type !== 'checkbox') return;
+  const {action, id, scope} = element.dataset;
+  if (action === 'health-share') {
+    toggleHealthShare(element);
+    return;
+  }
+  if (action === 'toggle-device') {
+    const device = state.devices.find(item => item.id === id);
+    if (!device) return;
+    const requested = element.checked;
+    if (runtime) {
+      if (!confirm(device.name + (requested ? '을 켤까요?' : '을 끌까요?'))) {
+        element.checked = device.on;
+        return;
+      }
+      element.disabled = true;
+      try {
+        await runtime.run('home/set', { id, on: requested, role, confirmed: true });
+      } catch (error) {
+        element.checked = device.on;
+        element.disabled = false;
+        notify(error.message);
+        return;
+      }
+    }
+    device.on = requested;
+    state.deviceUpdated = new Date().toLocaleTimeString('ko-KR', {timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit'});
+    notify(device.name + ' · ' + (device.on ? '켜짐' : '꺼짐'));
+  } else if (action === 'member-perm' && ['memories','health'].includes(scope)) {
+    const member = connectedFamily().find(item => item.id === id);
+    if (!member) return;
+    member[scope] = element.checked;
+    state.familyChat = [];
+    notify('가족별 열람 권한을 저장했습니다.');
+  } else if (['proactive-consent','voice-identity','memorial-consent'].includes(action)) {
+    const key = {'proactive-consent':'proactive','voice-identity':'voiceIdentity','memorial-consent':'memorialVoice'}[action];
+    state.consents[key] = element.checked;
+    notify('설정을 저장했습니다.');
+  } else {
+    return;
+  }
+  persist();
+  if (action === 'toggle-device') {
+    render();
+    document.querySelector('#viewRoot input[data-id="' + id + '"]')?.focus();
+  }
+});
+
+document.addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.target;
+  const fields = Object.fromEntries(new FormData(form));
+  const id = String(Date.now());
+  if (form.id === 'assistantForm') {
+    if (currentView === 'assistant' && demoView() === 'assistant' && fields.message.trim()) {
+      submittedMemoryDemoRun = demoRun();
+    }
+    handleChat(fields.message);
+    return;
+  }
+  if (form.id === 'memorySearch') {
+    const results = fields.query.trim() ? matchingMemories(fields.query.trim()) : visibleMemories();
+    document.getElementById('memoryCount').textContent = results.length + '개의 기억';
+    document.getElementById('memorySearchResult').innerHTML = memoryRows(results, '검색 결과가 없습니다.');
+    return;
+  }
+  if (isFamily() && !['visitForm','memoryForm'].includes(form.id)) return;
+  let view = currentView;
+  if (form.id === 'memoryForm') {
+    if (isFamily() && !familyViewer()?.memories) return;
+    const {title, date, place, text, share} = fields;
+    let photo = '';
+    const submit = form.querySelector('button.btn.primary');
+    submit.disabled = true;
+    try {
+      if (fields.photo.size) photo = await compactPhoto(fields.photo);
+    } catch(error) {
+      notify(error.name === 'Error' ? error.message : '사진을 열 수 없습니다. 다른 파일을 선택해 주세요.');
+      submit.disabled = false;
+      return;
+    }
+    if (!form.isConnected) return;
+    state.memories.unshift({id:'m'+id,title,date:date||today(),place,text,share:isFamily()?'가족과 공유':share,category:'가족 이야기',file:fields.photo.name,photo});
+    if (!persist()) {
+      state.memories.shift();
+      submit.disabled = false;
+      return;
+    }
+    navTo('memory');
+    notify('기억을 저장했습니다.');
+    return;
+  } else if (form.id === 'healthForm') {
+    state.health.unshift({id:'h'+id,...fields,source:'직접 입력'});
+    view = 'health';
+  } else if (form.id === 'medForm') {
+    if (!fields.time) return;
+    const time = new Date('1970-01-01T'+fields.time).toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'});
+    state.meds.push({id:'med'+id,name:fields.name,time,done:false});
+    view = 'health';
+  } else if (form.id === 'inviteForm') {
+    const email = fields.email.trim();
+    if (state.family.some(member => member.email.toLowerCase() === email.toLowerCase())) {
+      notify('이미 등록된 이메일입니다.');
+      return;
+    }
+    state.family.push({id:'f'+id,name:fields.name,role:'가족',email,accepted:false,memories:!!fields.memories,health:!!fields.health,created:today()});
+    view = 'family';
+  } else if (form.id === 'helpForm') {
+    const recipient = connectedFamily().find(member => member.id === fields.to);
+    if (!recipient) { notify('연결된 가족을 선택해 주세요.'); return; }
+    state.helperRequests.unshift({id:'help'+id,memberId:recipient.id,to:recipient.name,note:fields.note,status:'요청 내용 저장'});
+    view = 'family';
+  } else if (form.id === 'careConsentForm') {
+    const recipient = connectedFamily().find(member => member.id === fields.memberId);
+    if (fields.allow && !recipient) {
+      notify('알림을 받을 보호자를 선택해 주세요.');
+      return;
+    }
+    state.careConsent = {memberId:fields.allow ? recipient.id : '',minutes:Number(fields.minutes)};
+    persist();
+    navTo('health','care-check');
+    notify('알림 설정을 저장했습니다.');
+    return;
+  } else if (form.id === 'visitForm') {
+    if (isFamily() && !familyViewer()) return;
+    state.events.push({id:'e'+id,...fields,type:'가족 일정',status:'확인 대기',source:'가족 일정'});
+    view = 'schedule';
+  } else if (form.id === 'appointmentForm' || form.id === 'communityForm') {
+    showRequestReview(form.id === 'appointmentForm' ? 'appointment' : 'community',fields);
+    return;
+  } else if (form.id === 'reviewRequestForm') {
+    const {kind,...entry} = fields;
+    if (kind === 'appointment') {
+      state.requests.unshift({id:'r'+id,...entry,status:'요청 저장됨'});
+      view = 'schedule';
+    } else {
+      state.communityRequests.unshift({id:'c'+id,...entry,status:'요청 저장됨'});
+      view = 'community';
+    }
+  } else {
+    return;
+  }
+  persist();
+  navTo(view);
+  notify('저장했습니다.');
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeModal();
+});
+if('SpeechRecognition'in window||'webkitSpeechRecognition'in window){const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;document.addEventListener('click',e=>{if(e.target.id==='voiceBtn'){const rec=new Speech();rec.lang='ko-KR';rec.interimResults=false;rec.maxAlternatives=1;e.target.classList.add('voice-active');e.target.textContent='듣는 중';rec.onresult=ev=>{const text=ev.results[0][0].transcript;const input=document.querySelector('#assistantForm [name=message]');if(input){input.value=text;input.focus()}notify('받아쓴 내용을 확인한 뒤 보내 주세요.');e.target.classList.remove('voice-active');e.target.textContent='음성 입력'};rec.onerror=()=>{notify('음성을 인식하지 못했습니다. 메시지를 직접 입력해 주세요.');e.target.classList.remove('voice-active');e.target.textContent='음성 입력'};rec.onend=()=>{e.target.classList.remove('voice-active');e.target.textContent='음성 입력'};try{rec.start()}catch{notify('음성 입력을 시작하지 못했습니다. 메시지를 직접 입력해 주세요.')}}})}else{document.addEventListener('click',e=>{if(e.target.id==='voiceBtn')notify('이 브라우저에서는 음성 입력을 지원하지 않습니다. 메시지를 직접 입력해 주세요.')})}
+async function start() {
+  if (runtime) {
+    try {
+      const saved = await runtime.load();
+      if (saved) state = { ...structuredClone(seed), ...saved };
+      else await runtime.save(state);
+    } catch (error) {
+      notify('로컬 서버 연결 오류 · ' + error.message);
+    }
+  }
+  render();
+}
+start();
+</script>
+</body>
+</html>
