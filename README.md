@@ -45,7 +45,7 @@ http://127.0.0.1:4173/ir/ 에서 발표자료와 그 안의 MVP를 연다. 빌�
 | `docs/` | SRS 통합 검토본, MVP 계획, MCP 설계, 사업화 자료, 통합 테스트 |
 | `tests/` | 정적 웹 시나리오와 로컬 통합 테스트 |
 
-[UI 설계](DESIGN.md) · [통합 SRS](docs/Onki_SRS_Integrated_v1.1.pdf) · [통합 테스트 결과](docs/Onki_Integration_Test.pdf) · [제출용 IR PPTX](presentation/ir/onki-business-ir.pptx)
+[UI 설계](DESIGN.md) · [통합 SRS v1.2](docs/Onki_SRS_v1.2_A4.pdf) · [통합 테스트 결과](docs/Onki_Integration_Test.pdf) · [제출용 IR PPTX](presentation/ir/onki-business-ir.pptx)
 
 ## 검증 재현
 
